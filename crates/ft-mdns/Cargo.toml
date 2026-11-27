@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-mdns-sd = "0.21.1"
+mdns-sd = "0.22.0"
 
 [lints]
 workspace = true
