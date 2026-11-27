@@ -1,7 +1,7 @@
 //! Persist computers and saved locations.
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -42,12 +42,12 @@ pub struct Computer {
     pub ssh_port: Option<u16>,
     pub identity_file: Option<PathBuf>,
     pub bonjour_name: Option<String>,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<Timestamp>,
     /// Palette hex chosen on the Hosts page. `None` keeps the colour derived from `id`.
     pub color: Option<String>,
     pub is_local: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone)]
@@ -58,8 +58,8 @@ pub struct Location {
     pub path: PathBuf,
     pub kind: LocationKind,
     pub sort_order: i32,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 pub struct Store {
@@ -199,7 +199,7 @@ impl Store {
         if exists.is_some() {
             return Ok(());
         }
-        let now = Utc::now();
+        let now = Timestamp::now();
         let id = Uuid::new_v4();
         self.conn.execute(
             "INSERT INTO computers (id, name, ssh_destination, ssh_port, identity_file, bonjour_name, last_seen_at, is_local, created_at, updated_at)
@@ -207,8 +207,8 @@ impl Store {
             params![
                 id.to_string(),
                 "This Mac",
-                now.to_rfc3339(),
-                now.to_rfc3339()
+                now.to_string(),
+                now.to_string()
             ],
         )?;
         if let Some(home) = dirs::home_dir() {
@@ -223,8 +223,8 @@ impl Store {
                     home.to_string_lossy(),
                     "either",
                     0_i32,
-                    now.to_rfc3339(),
-                    now.to_rfc3339(),
+                    now.to_string(),
+                    now.to_string(),
                 ],
             )?;
         }
@@ -282,10 +282,10 @@ impl Store {
                 c.ssh_port.map(|p| p as i64),
                 c.identity_file.as_ref().map(|p| p.to_string_lossy().to_string()),
                 c.bonjour_name,
-                c.last_seen_at.map(|t| t.to_rfc3339()),
+                c.last_seen_at.map(|t| t.to_string()),
                 c.is_local as i64,
-                c.created_at.to_rfc3339(),
-                c.updated_at.to_rfc3339(),
+                c.created_at.to_string(),
+                c.updated_at.to_string(),
                 c.color,
             ],
         )?;
@@ -328,15 +328,15 @@ impl Store {
                 loc.path.to_string_lossy(),
                 loc.kind.as_str(),
                 loc.sort_order,
-                loc.created_at.to_rfc3339(),
-                loc.updated_at.to_rfc3339(),
+                loc.created_at.to_string(),
+                loc.updated_at.to_string(),
             ],
         )?;
         Ok(())
     }
 
     pub fn reorder_locations(&self, computer_id: Uuid, ordered_ids: &[Uuid]) -> Result<()> {
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         for (index, id) in ordered_ids.iter().enumerate() {
             self.conn.execute(
                 "UPDATE locations SET sort_order = ?1, updated_at = ?2
@@ -389,13 +389,12 @@ fn parse_uuid(s: &str) -> Result<Uuid, rusqlite::Error> {
     Uuid::parse_str(s).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
 }
 
-fn parse_time(s: &str) -> Result<DateTime<Utc>, rusqlite::Error> {
-    DateTime::parse_from_rfc3339(s)
-        .map(|t| t.with_timezone(&Utc))
+fn parse_time(s: &str) -> Result<Timestamp, rusqlite::Error> {
+    s.parse::<Timestamp>()
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
 }
 
-fn parse_opt_time(s: Option<String>) -> Result<Option<DateTime<Utc>>, rusqlite::Error> {
+fn parse_opt_time(s: Option<String>) -> Result<Option<Timestamp>, rusqlite::Error> {
     match s {
         None => Ok(None),
         Some(s) => Ok(Some(parse_time(&s)?)),
@@ -439,7 +438,7 @@ mod tests {
         let local = must(store.local_computer());
         assert!(local.is_local);
 
-        let now = Utc::now();
+        let now = Timestamp::now();
         let remote = Computer {
             id: Uuid::new_v4(),
             name: "NAS".into(),
@@ -474,12 +473,36 @@ mod tests {
             panic!("saved computer missing");
         };
         assert_eq!(saved.color.as_deref(), Some("#FF9500"));
+        assert_eq!(saved.created_at, now);
+        assert_eq!(saved.updated_at, now);
 
         assert!(must(store.delete_computer(remote.id)));
         assert!(must(store.computers()).iter().all(|c| c.id != remote.id));
         assert!(must(store.locations_for(remote.id)).is_empty());
         assert!(!must(store.delete_computer(local.id)));
         assert!(must(store.local_computer()).is_local);
+    }
+
+    #[test]
+    fn parse_time_accepts_chrono_and_jiff_rfc3339() {
+        let chrono_style = "2024-11-27T14:38:00.123456789+00:00";
+        let jiff_style = "2024-11-27T14:38:00.123456789Z";
+        let from_chrono = match parse_time(chrono_style) {
+            Ok(ts) => ts,
+            Err(err) => panic!("{err}"),
+        };
+        let from_jiff = match parse_time(jiff_style) {
+            Ok(ts) => ts,
+            Err(err) => panic!("{err}"),
+        };
+        assert_eq!(from_chrono, from_jiff);
+        assert_eq!(from_jiff.to_string(), jiff_style);
+
+        let plain = match parse_time("2024-11-27T14:38:00+00:00") {
+            Ok(ts) => ts,
+            Err(err) => panic!("{err}"),
+        };
+        assert_eq!(plain.to_string(), "2024-11-27T14:38:00Z");
     }
 
     #[test]

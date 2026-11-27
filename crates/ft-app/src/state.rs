@@ -5,7 +5,7 @@ use crate::util::{
     host_color, parse_port_field, truncate_err,
 };
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use ft_exec::{self, DirEntry, HostRef, Progress, TransferPlan};
 use ft_mdns::{DiscoveredHost, Discovery};
 use ft_store::{Computer, Location, LocationKind, Store};
@@ -581,7 +581,7 @@ impl AppState {
             .max()
             .unwrap_or(-1)
             + 1;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let loc = Location {
             id: Uuid::new_v4(),
             computer_id,
@@ -1350,7 +1350,7 @@ impl AppState {
             self.load_host_form(id);
             return;
         }
-        let now = Utc::now();
+        let now = Timestamp::now();
         let color = first_free_host_color(self.stored_palette_colors()).to_string();
         let computer = Computer {
             id: Uuid::new_v4(),
@@ -1391,7 +1391,7 @@ impl AppState {
             self.set_host_message("That host is already saved.");
             return;
         }
-        let now = Utc::now();
+        let now = Timestamp::now();
         let computer = Computer {
             id: Uuid::new_v4(),
             name,
@@ -1446,7 +1446,7 @@ impl AppState {
             computer.ssh_port = port;
             computer.color = Some(form.color);
         }
-        computer.updated_at = Utc::now();
+        computer.updated_at = Timestamp::now();
         if self.store.upsert_computer(&computer).is_err() {
             self.set_host_message("Could not save host.");
             return;

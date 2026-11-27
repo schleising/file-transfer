@@ -9,7 +9,7 @@ members = [
 default-members = ["crates/ft-app"]
 
 [workspace.package]
-version = "1.5.1"
+version = "1.5.2"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Steve"]
@@ -23,7 +23,7 @@ ft-store = { path = "crates/ft-store" }
 ft-exec = { path = "crates/ft-exec" }
 ft-mdns = { path = "crates/ft-mdns" }
 anyhow = "1.0.105"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 dirs = "7.0.0"
 dioxus = { version = "0.8.0-alpha.4", features = ["desktop"] }
 futures-timer = "3.0.4"

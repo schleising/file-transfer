@@ -8,7 +8,7 @@ authors.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 dirs.workspace = true
 dioxus.workspace = true
 ft-exec.workspace = true
